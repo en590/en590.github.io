@@ -75,6 +75,13 @@
   .hint{margin-top:4px;font-size:14px;color:rgba(255,247,230,.8);letter-spacing:.05em;transition:opacity .6s}
   body.letter .hint{opacity:0}
 
+  /* snowy ground where Santa's fireworks line up */
+  .ground{position:fixed;left:0;right:0;bottom:0;height:96px;z-index:4;pointer-events:none;
+    background:linear-gradient(180deg,rgba(255,255,255,0) 0%,rgba(226,238,255,.10) 42%,rgba(255,247,230,.22) 100%);
+    border-top:1px solid rgba(255,230,163,.22)}
+  .ground::after{content:"";position:absolute;left:0;right:0;bottom:0;height:34px;
+    background:radial-gradient(120% 100% at 50% 100%,rgba(255,250,235,.24),transparent 75%)}
+
   /* clickable firework orbs tossed down by Santa */
   #bombs{position:fixed;inset:0;z-index:5;pointer-events:none}
   .bomb{position:absolute;width:56px;height:56px;border-radius:50%;pointer-events:auto;cursor:pointer;
@@ -130,6 +137,10 @@
     border:1px solid rgba(255,230,163,.4);background:rgba(10,20,42,.55);color:var(--gold2);
     font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center}
   footer{margin-top:30px;font-size:13px;letter-spacing:.32em;color:rgba(255,247,230,.55)}
+  @media (max-width:420px){
+    .bomb{width:50px;height:50px;font-size:21px}
+    .bomb::after{bottom:-20px}
+  }
   @media (prefers-reduced-motion:reduce){
     *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
   }
@@ -302,6 +313,7 @@
   <footer>平安 · 喜樂 · 財源滾滾</footer>
 </main>
 
+<div class="ground" aria-hidden="true"></div>
 <div id="bombs" aria-live="polite"></div>
 <div id="words" aria-hidden="true"></div>
 
@@ -385,6 +397,29 @@
     var r = document.getElementById("santa").getBoundingClientRect();
     return { x: r.left + r.width*(.3+Math.random()*.45), y: r.top + r.height*.72, onScreen: r.right > 0 && r.left < W };
   }
+  // a neat row of resting spots along the snowy ground
+  function groundY(){ return H - 66; }
+  function groundSlots(count){
+    var pad = Math.max(34, Math.min(64, W * 0.13));
+    var usable = Math.max(180, W - pad*2);
+    var step = usable / Math.max(1, count-1);
+    var out = [];
+    for(var i=0;i<count;i++) out.push({x: pad + step*i, y: groundY()});
+    return out;
+  }
+  function freeGroundX(prefer){
+    var slots = groundSlots(8), taken = [];
+    var bs = bombBox.querySelectorAll(".bomb");
+    for(var i=0;i<bs.length;i++) taken.push(parseFloat(bs[i].style.left));
+    for(var j=0;j<falling.length;j++) taken.push(falling[j].tx);
+    var best = null, bd = 1e9;
+    for(var k=0;k<slots.length;k++){
+      var x = slots[k].x, ok = true;
+      for(var m=0;m<taken.length;m++) if(Math.abs(taken[m]-x) < 50){ ok=false; break; }
+      if(ok){ var d = Math.abs(x - prefer); if(d < bd){ bd = d; best = x; } }
+    }
+    return best === null ? Math.max(40, Math.min(W-40, prefer)) : best;
+  }
   // Santa tosses a firework orb down; it lands and waits for Edward to tap it
   function drop(x0,y0,tx,ty,palette,word,isLetter){
     if(reduced){ landBomb(tx,ty,palette,word,isLetter); return; }
@@ -442,7 +477,7 @@
       ctx.fillStyle="rgba(246,200,95,.32)"; ctx.beginPath(); ctx.arc(r.x,r.y,7.5,0,6.283); ctx.fill();
       ctx.fillStyle="#fff6d8"; ctx.beginPath(); ctx.arc(r.x,r.y,3,0,6.283); ctx.fill();
       if(r.y>=r.ty){
-        landBomb(r.tx,Math.min(r.ty,H*.7),r.palette,r.word,r.isLetter); falling.splice(k,1);
+        landBomb(r.tx,r.ty,r.palette,r.word,r.isLetter); falling.splice(k,1);
       }
     }
     // rings
@@ -473,7 +508,7 @@
   // tap anywhere on sky: Santa tosses one more orb for Edward to open
   var usedWord = -1;
   cv.addEventListener("click",function(ev){
-    var tx=ev.clientX, ty=Math.min(ev.clientY, H*.62);
+    var tx=freeGroundX(ev.clientX), ty=groundY();
     var idx; do { idx=Math.floor(Math.random()*blessings.length); } while(idx===usedWord && blessings.length>1);
     usedWord=idx;
     var p=santaPos();
@@ -491,7 +526,7 @@
   }
   function santaToss(count,gap){
     flySanta();
-    var cols = W < 560 ? 2 : 3;
+    var slots = groundSlots(count);
     var letterIndex = Math.floor(Math.random()*count);
     for(var i=0;i<count;i++){
       (function(i){
@@ -499,10 +534,7 @@
           var p=santaPos();
           var x0 = p.onScreen ? p.x : W*(.1+.12*i);
           var y0 = p.onScreen ? p.y : H*.10;
-          var col = i%cols, row = Math.floor(i/cols);
-          var tx = W*(0.2 + 0.6*(col/(cols-1))) + (Math.random()*36-18);
-          var ty = H*(0.27 + row*0.17) + (Math.random()*24-12);
-          drop(x0,y0,tx,ty,palettes[i%palettes.length],blessings[i % blessings.length], i===letterIndex);
+          drop(x0,y0,slots[i].x,slots[i].y,palettes[i%palettes.length],blessings[i % blessings.length], i===letterIndex);
         }, 700 + i*gap);
       })(i);
     }
