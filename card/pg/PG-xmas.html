@@ -494,7 +494,7 @@
 (function(){
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var cv = document.getElementById("sky"), ctx = cv.getContext("2d");
-  var W, H, stars = [], snow = [], falling = [], sparks = [], rings = [];
+  var W, H, stars = [], snow = [], falling = [], rockets = [], sparks = [], rings = [];
   var soundOn = true, ac = null, musicGain = null, musicTimer = null, seqIndex = 0, nextNoteTime = 0;
 
   function resize(){
@@ -675,16 +675,24 @@
       if(b.dataset.open) return; b.dataset.open="1"; b.remove();
       var tagged = bombBox.querySelectorAll(".bomb.tagged");
       for(var t=0;t<tagged.length;t++) tagged[t].classList.remove("tagged");
-      burst(x,y,palette,word);
       if(isLetter){
         showWord("✉ 給 Paige 的信", x, y-26);
         var rest=bombBox.querySelectorAll(".bomb");
         for(var z=0;z<rest.length;z++) rest[z].remove();
         falling.length=0;
-        revealLetter();
       }
+      launchRocket(x,y,palette,word,isLetter);
     });
     bombBox.appendChild(b);
+  }
+  // firework rises from the ground row and bursts high in the night sky
+  function launchRocket(x,y,palette,word,isLetter){
+    var tx = Math.max(46, Math.min(W-46, x + (Math.random()*46-23)));
+    var ty = H*(.24 + Math.random()*.20);
+    if(reduced){ burst(tx,ty,palette,word); if(isLetter) revealLetter(); return; }
+    rockets.push({x:x,y:y,tx:tx,ty:ty,vy:-(9.5+Math.random()*2.5),
+      palette:palette,word:word,isLetter:isLetter,trail:[]});
+    playDrop();
   }
   function revealLetter(){
     if(letterShown) return; letterShown=true;
@@ -720,6 +728,22 @@
       ctx.fillStyle="#fff6d8"; ctx.beginPath(); ctx.arc(r.x,r.y,3,0,6.283); ctx.fill();
       if(r.y>=r.ty){
         landBomb(r.tx,r.ty,r.palette,r.word,r.isLetter); falling.splice(k,1);
+      }
+    }
+    // rising rockets launched from the ground row
+    for(var q=rockets.length-1;q>=0;q--){
+      var rk=rockets[q]; rk.trail.push([rk.x,rk.y]); if(rk.trail.length>12) rk.trail.shift();
+      rk.y+=rk.vy; rk.vy+=.10; rk.x+=(rk.tx-rk.x)*.04;
+      ctx.strokeStyle="rgba(255,224,150,.75)"; ctx.lineWidth=2.2;
+      ctx.beginPath();
+      for(var u=0;u<rk.trail.length;u++){ if(u===0) ctx.moveTo(rk.trail[u][0],rk.trail[u][1]); else ctx.lineTo(rk.trail[u][0],rk.trail[u][1]); }
+      ctx.lineTo(rk.x,rk.y); ctx.stroke();
+      ctx.fillStyle="rgba(246,200,95,.32)"; ctx.beginPath(); ctx.arc(rk.x,rk.y,7,0,6.283); ctx.fill();
+      ctx.fillStyle="#fff6d8"; ctx.beginPath(); ctx.arc(rk.x,rk.y,3,0,6.283); ctx.fill();
+      if(rk.y<=rk.ty || rk.vy>=0){
+        burst(rk.x,rk.ty,rk.palette,rk.word);
+        if(rk.isLetter) revealLetter();
+        rockets.splice(q,1);
       }
     }
     // rings
